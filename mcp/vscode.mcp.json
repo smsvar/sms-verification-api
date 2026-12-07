@@ -1,0 +1,12 @@
+{
+  "inputs": [
+    { "type": "promptString", "id": "smsvar-key", "description": "SMSVAR API key", "password": true }
+  ],
+  "servers": {
+    "smsvar": {
+      "type": "http",
+      "url": "https://smsvar.com/mcp",
+      "headers": { "Authorization": "Bearer ${input:smsvar-key}" }
+    }
+  }
+}

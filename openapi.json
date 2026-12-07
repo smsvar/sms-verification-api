@@ -1,0 +1,1434 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "SMSVAR SMS Verification API",
+    "version": "1.0.0",
+    "summary": "Buy virtual phone numbers and read SMS verification codes.",
+    "description": "Every endpoint is an HTTP GET request that returns JSON. Catalog endpoints are public; account and order endpoints take your API key as the first path segment (`/api/{apiKey}/...`). The key is on the Profile page of the panel.\n\nTest mode: use `sandbox` as the API key to try every endpoint for free. Numbers are fictional, a code arrives about 15 seconds after purchase, the balance is 1000 TRY and nothing is charged. Test responses carry `\"sandbox\": true`. `getNumber` takes `scenario` (no_sms, no_numbers, no_balance, price_changed) for the other outcomes; `getActivations` returns sample orders.\n\nErrors: every error response has a stable machine code in `error_code` (see the ErrorCode schema). Branch on it, not on the text: the text is in `message` (getNumber, cancelNumber) or `error` (other endpoints) and in Turkish unless you add `lang` (en, zh, pt, es); a few legacy `error` texts, such as `Invalid API key`, stay in English. Errors are returned with HTTP 200, except a restricted account (403) and a short overload (503 with Retry-After, `error_code` temporarily_unavailable); repeat read-only calls after a 503, but check `getActivations` before repeating a purchase.\n\nPrices and balance are in Turkish lira (TRY). Order ids are 64-bit integers.\n\nOrder rules: an order expires 20 minutes after purchase and is cancelled and refunded automatically if no code arrived. An order without a code can be cancelled from minute 2 to minute 10. An order that received a code cannot be refunded. Refunds go to the SMSVAR balance only. Poll `getMessage` every 5-10 seconds.\n\nSend a User-Agent header that names your application; requests with some libraries' default User-Agent can be blocked by the firewall.",
+    "termsOfService": "https://smsvar.com/en/terms",
+    "contact": {
+      "name": "SMSVAR support",
+      "url": "https://smsvar.com/en/sms-verification-api",
+      "email": "info@smsvar.com"
+    }
+  },
+  "externalDocs": {
+    "description": "Documentation, code samples and MCP server setup",
+    "url": "https://smsvar.com/en/sms-verification-api"
+  },
+  "servers": [
+    {
+      "url": "https://smsvar.com/api"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Catalog",
+      "description": "Public, no API key"
+    },
+    {
+      "name": "Account",
+      "description": "API key in the path"
+    },
+    {
+      "name": "Orders",
+      "description": "API key in the path"
+    }
+  ],
+  "paths": {
+    "/getCategories": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "operationId": "getCategories",
+        "summary": "Platforms on sale",
+        "description": "Platforms (categories) that have at least one country on sale, most used first. `id` is the `category_id` for the next calls.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Platforms",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Category"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "3",
+                    "name": "Whatsapp",
+                    "priority": "18969"
+                  },
+                  {
+                    "id": "8",
+                    "name": "Telegram",
+                    "priority": "2084"
+                  }
+                ]
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/getServicesLive/{category_id}": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "operationId": "getServicesLive",
+        "summary": "Countries of a platform with live price and stock",
+        "description": "`id` is the `service_id` you buy with. `recommended` ranks the countries where codes arrived most often in recent orders (1 is best); it is only present on those rows.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/category_id"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Countries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LiveService"
+                  }
+                },
+                "example": [
+                  {
+                    "id": "1146",
+                    "name": "Indonesia",
+                    "price": 27.26,
+                    "stock": 1520,
+                    "priority": "0",
+                    "recommended": 1,
+                    "iso2": "ID"
+                  },
+                  {
+                    "id": "6175",
+                    "name": "Germany",
+                    "price": 214.88,
+                    "stock": 210,
+                    "priority": "0"
+                  }
+                ]
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/getServices/{category_id}": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "operationId": "getServices",
+        "summary": "Countries of a platform with the stored price",
+        "description": "No stock information; use getServicesLive for live price and stock.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/category_id"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Countries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Service"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/getServiceDetails/{service_id}": {
+      "get": {
+        "tags": [
+          "Catalog"
+        ],
+        "operationId": "getServiceDetails",
+        "summary": "Live price and stock of one country row",
+        "description": "Use it to check the price right before buying. Unknown `service_id` returns `id` null with price and stock 0 and `error_code` service_not_found.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/service_id"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Price and stock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceDetails"
+                },
+                "example": {
+                  "id": "1146",
+                  "price": 27.26,
+                  "stock": 1520
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/{apiKey}/getBalance": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "getBalance",
+        "summary": "Balance and total spending (TRY)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/apiKey"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Balance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Balance"
+                },
+                "examples": {
+                  "balance": {
+                    "summary": "Balance",
+                    "value": {
+                      "balance": "250.00",
+                      "total_spent": "1240.50"
+                    }
+                  },
+                  "invalidKey": {
+                    "summary": "Wrong key",
+                    "value": {
+                      "balance": 0,
+                      "total_spent": 0,
+                      "success": false,
+                      "error": "Invalid API key",
+                      "error_code": "invalid_api_key"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AccountRestricted"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/{apiKey}/getServiceOffers/{service_id}": {
+      "get": {
+        "tags": [
+          "Account"
+        ],
+        "operationId": "getServiceOffers",
+        "summary": "Optional price options",
+        "description": "`auto_price` is what you pay without `tier`. Pass a `tier_key` as `tier` to getNumber to pay that option's price. `tiers` may be empty.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/apiKey"
+          },
+          {
+            "$ref": "#/components/parameters/service_id"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Price options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceOffers"
+                },
+                "examples": {
+                  "offers": {
+                    "summary": "Price options",
+                    "value": {
+                      "success": true,
+                      "auto_price": 27.26,
+                      "tiers": [
+                        {
+                          "tier_key": 0.1,
+                          "price": 27.26,
+                          "stock": 100
+                        },
+                        {
+                          "tier_key": 0.25,
+                          "price": 43.62,
+                          "stock": 20
+                        }
+                      ]
+                    }
+                  },
+                  "notFound": {
+                    "summary": "Unknown service",
+                    "value": {
+                      "success": false,
+                      "auto_price": null,
+                      "tiers": [],
+                      "error_code": "service_not_found",
+                      "error": "The selected service was not found. Please choose another service."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/{apiKey}/getNumber/{service_id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "getNumber",
+        "summary": "Buy a number",
+        "description": "Charges the balance. `number_id` is the order id; `price` is what you paid and `expires_at` when the order expires. With `max_price`, if the live price is higher nothing is bought or charged: `error_code` is price_changed and the current price is in `new_price`. Never repeated automatically by the SDKs: after a network error, check `getActivations` before buying again.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/apiKey"
+          },
+          {
+            "$ref": "#/components/parameters/service_id"
+          },
+          {
+            "name": "max_price",
+            "in": "query",
+            "required": false,
+            "description": "Highest price you accept (TRY). Recommended. The older name `fiyat` also works.",
+            "schema": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "required": false,
+            "description": "A `tier_key` from getServiceOffers.",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "scenario",
+            "in": "query",
+            "required": false,
+            "description": "Test mode only (`sandbox` key): no_sms (no code arrives), no_numbers, no_balance or price_changed.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "no_sms",
+                "no_numbers",
+                "no_balance",
+                "price_changed"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Order result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumberResult"
+                },
+                "examples": {
+                  "bought": {
+                    "summary": "Number bought",
+                    "value": {
+                      "success": true,
+                      "title": "Number Received!",
+                      "message": "Number purchased successfully.",
+                      "number_id": 123456,
+                      "number": "6281234567890",
+                      "price": 27.26,
+                      "expires_at": 1796413472
+                    }
+                  },
+                  "priceChanged": {
+                    "summary": "Live price above max_price",
+                    "value": {
+                      "success": false,
+                      "title": "Could not get a number!",
+                      "message": "The price has been updated: the new price is 29.80 ₺. Please try again.",
+                      "error_code": "price_changed",
+                      "yeni_fiyat": 29.8,
+                      "new_price": 29.8
+                    }
+                  },
+                  "insufficientBalance": {
+                    "summary": "Balance too low",
+                    "value": {
+                      "success": false,
+                      "title": "Could not get a number!",
+                      "message": "Your balance is not enough. Price: 27.26 ₺, your balance: 10.00 ₺, missing: 17.26 ₺.",
+                      "error_code": "insufficient_balance",
+                      "price": 27.26,
+                      "balance": 10
+                    }
+                  },
+                  "noNumbers": {
+                    "summary": "Out of stock",
+                    "value": {
+                      "success": false,
+                      "title": "Could not get a number!",
+                      "message": "The service you requested is out of stock. You can choose another country or try again a little later.",
+                      "error_code": "no_numbers"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AccountRestricted"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/{apiKey}/getMessage/{order_id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "getMessage",
+        "summary": "Order status and the code",
+        "description": "status 0: waiting, 1: code received (in `code`), -1: cancelled or expired. The supplier is asked at most every 5 seconds; poll every 5-10 seconds.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/apiKey"
+          },
+          {
+            "$ref": "#/components/parameters/order_id"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResult"
+                },
+                "examples": {
+                  "waiting": {
+                    "summary": "No code yet",
+                    "value": {
+                      "code": null,
+                      "id": 123456,
+                      "status": 0,
+                      "can_repeat": 0,
+                      "messages": [],
+                      "expires_at": 1796413472
+                    }
+                  },
+                  "received": {
+                    "summary": "Code received",
+                    "value": {
+                      "code": "482913",
+                      "id": 123456,
+                      "status": 1,
+                      "can_repeat": 1,
+                      "messages": [
+                        {
+                          "code": "482913",
+                          "text": "Your WhatsApp code: 482-913",
+                          "date": "2026-12-04 21:31:05"
+                        }
+                      ],
+                      "expires_at": 1796413472
+                    }
+                  },
+                  "notFound": {
+                    "summary": "Unknown order",
+                    "value": {
+                      "code": null,
+                      "id": 123456,
+                      "status": -1,
+                      "error": "Activation not found",
+                      "error_code": "order_not_found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AccountRestricted"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/{apiKey}/requestAnotherSms/{order_id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "requestAnotherSms",
+        "summary": "Ask for one more SMS on the same number",
+        "description": "No extra cost. Works only when getMessage returned `can_repeat` 1 and the order has not expired. The order goes back to status 0.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/apiKey"
+          },
+          {
+            "$ref": "#/components/parameters/order_id"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleResult"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Requested",
+                    "value": {
+                      "success": true
+                    }
+                  },
+                  "notAvailable": {
+                    "summary": "Not available",
+                    "value": {
+                      "success": false,
+                      "error": "A new SMS cannot be requested for this number",
+                      "error_code": "repeat_not_available"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AccountRestricted"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/{apiKey}/finishActivation/{order_id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "finishActivation",
+        "summary": "Close an order that received its code",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/apiKey"
+          },
+          {
+            "$ref": "#/components/parameters/order_id"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleResult"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Finished",
+                    "value": {
+                      "success": true
+                    }
+                  },
+                  "noCode": {
+                    "summary": "No code yet",
+                    "value": {
+                      "success": false,
+                      "error": "Only activations that have received an SMS can be completed",
+                      "error_code": "finish_not_allowed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AccountRestricted"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/{apiKey}/cancelNumber/{order_id}": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "cancelNumber",
+        "summary": "Cancel an order without a code and refund it",
+        "description": "Allowed from 2 to 10 minutes after purchase. After that the order is cancelled and refunded automatically when it expires (20 minutes). An order that received a code cannot be cancelled.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/apiKey"
+          },
+          {
+            "$ref": "#/components/parameters/order_id"
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelResult"
+                },
+                "examples": {
+                  "cancelled": {
+                    "summary": "Cancelled and refunded",
+                    "value": {
+                      "success": true,
+                      "title": "Canceled!",
+                      "message": "The number has been canceled and your balance has been refunded."
+                    }
+                  },
+                  "tooEarly": {
+                    "summary": "Before minute 2",
+                    "value": {
+                      "success": false,
+                      "title": "Cannot Be Cancelled",
+                      "message": "You can cancel the number 2 minutes after purchase. Time left: 0:42",
+                      "error_code": "cancel_too_early",
+                      "retry_after": 42
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AccountRestricted"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    },
+    "/{apiKey}/getActivations": {
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "operationId": "getActivations",
+        "summary": "Your orders, newest first",
+        "description": "Without `limit` every order is returned. In test mode sample orders are returned; orders bought in test mode are not listed.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/apiKey"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "$ref": "#/components/parameters/lang"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activations"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AccountRestricted"
+          },
+          "503": {
+            "$ref": "#/components/responses/Busy"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "apiKey": {
+        "name": "apiKey",
+        "in": "path",
+        "required": true,
+        "description": "Your API key (Profile page of the panel). Keep it secret. Use `sandbox` for test mode.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]+$"
+        },
+        "examples": {
+          "sandbox": {
+            "summary": "Test mode: free, fictional numbers",
+            "value": "sandbox"
+          }
+        }
+      },
+      "category_id": {
+        "name": "category_id",
+        "in": "path",
+        "required": true,
+        "description": "Platform id from getCategories.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "service_id": {
+        "name": "service_id",
+        "in": "path",
+        "required": true,
+        "description": "Country row id from getServicesLive.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "order_id": {
+        "name": "order_id",
+        "in": "path",
+        "required": true,
+        "description": "Order id (`number_id` from getNumber).",
+        "schema": {
+          "type": "integer",
+          "format": "int64",
+          "minimum": 1
+        }
+      },
+      "lang": {
+        "name": "lang",
+        "in": "query",
+        "required": false,
+        "description": "Language of `title`, `message` and `error`. Default: tr. A few legacy `error` texts, such as `Invalid API key`, stay in English.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "tr",
+            "en",
+            "zh",
+            "pt",
+            "es"
+          ]
+        }
+      }
+    },
+    "responses": {
+      "AccountRestricted": {
+        "description": "The account is restricted and cannot use the API.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Restricted"
+            },
+            "example": {
+              "success": false,
+              "status": "error",
+              "error": "account_restricted",
+              "error_code": "account_restricted",
+              "message": "Your account has been restricted, please contact our support team."
+            }
+          }
+        }
+      },
+      "Busy": {
+        "description": "Short overload. Wait the Retry-After seconds and repeat read-only calls.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Busy"
+            },
+            "example": {
+              "success": false,
+              "error": "busy",
+              "error_code": "temporarily_unavailable",
+              "title": "The system is very busy right now",
+              "message": "The system is very busy right now. Please try again in a few seconds."
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ErrorCode": {
+        "type": "string",
+        "description": "Stable machine code of an error. New codes may be added; treat unknown codes as a general failure.\n\n- `invalid_api_key`: Wrong or reset API key\n- `account_restricted`: The account is restricted (HTTP 403); contact support\n- `service_not_found`: Unknown service id\n- `service_unavailable`: This offer cannot be bought through the API\n- `no_numbers`: No numbers in stock for this offer right now\n- `tier_unavailable`: The price option is no longer available; refresh getServiceOffers\n- `price_changed`: The live price is above max_price; nothing was charged (new price in new_price)\n- `insufficient_balance`: The balance is lower than the price (price and balance are returned)\n- `temporarily_unavailable`: Try again in a few minutes (also the code of the HTTP 503 overload answer)\n- `internal_error`: Unexpected error; check getActivations before buying again\n- `order_not_found`: No such order in this account\n- `order_expired`: The order has expired\n- `already_completed`: The code has arrived; the order cannot be cancelled\n- `already_cancelled`: The order is already cancelled\n- `cancel_too_early`: Cancelling opens 2 minutes after purchase (seconds left in retry_after)\n- `cancel_window_closed`: 10 minutes have passed; an order without a code is refunded when it expires\n- `cancel_not_allowed`: This order cannot be cancelled\n- `cancel_failed`: The supplier did not accept the cancellation; try again\n- `repeat_not_available`: Another SMS cannot be requested for this order\n- `repeat_failed`: The supplier did not accept the request for another SMS\n- `finish_not_allowed`: Only orders with a code can be finished\n- `not_supported`: Not supported for this order\n- `invalid_parameter`: A parameter is not valid",
+        "enum": [
+          "invalid_api_key",
+          "account_restricted",
+          "service_not_found",
+          "service_unavailable",
+          "no_numbers",
+          "tier_unavailable",
+          "price_changed",
+          "insufficient_balance",
+          "temporarily_unavailable",
+          "internal_error",
+          "order_not_found",
+          "order_expired",
+          "already_completed",
+          "already_cancelled",
+          "cancel_too_early",
+          "cancel_window_closed",
+          "cancel_not_allowed",
+          "cancel_failed",
+          "repeat_not_available",
+          "repeat_failed",
+          "finish_not_allowed",
+          "not_supported",
+          "invalid_parameter"
+        ]
+      },
+      "Category": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "priority"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "category_id"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          }
+        }
+      },
+      "LiveService": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "price",
+          "stock"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "service_id"
+          },
+          "name": {
+            "type": "string",
+            "description": "Country"
+          },
+          "price": {
+            "type": "number",
+            "description": "TRY"
+          },
+          "stock": {
+            "type": "integer"
+          },
+          "priority": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          },
+          "recommended": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Rank among recommended countries; absent on other rows."
+          },
+          "iso2": {
+            "type": "string",
+            "description": "Country code on recommended rows."
+          }
+        }
+      },
+      "Service": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "category",
+          "price"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "price": {
+            "type": "string",
+            "description": "Stored price (TRY)"
+          },
+          "provider": {
+            "type": "string",
+            "const": "SmsVar"
+          },
+          "priority": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceDetails": {
+        "type": "object",
+        "required": [
+          "id",
+          "price",
+          "stock"
+        ],
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price": {
+            "type": "number"
+          },
+          "stock": {
+            "type": "integer"
+          },
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          }
+        },
+        "description": "Unknown `service_id` returns `id` null, price and stock 0 and `error_code` service_not_found."
+      },
+      "Balance": {
+        "type": "object",
+        "required": [
+          "balance",
+          "total_spent"
+        ],
+        "properties": {
+          "balance": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "total_spent": {
+            "type": [
+              "string",
+              "number"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "description": "Present when the key is invalid."
+          },
+          "success": {
+            "type": "boolean",
+            "const": false,
+            "description": "Present (false) only on errors"
+          },
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "true in test mode"
+          }
+        }
+      },
+      "ServiceOffers": {
+        "type": "object",
+        "required": [
+          "success",
+          "tiers"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "auto_price": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "tier_key",
+                "price",
+                "stock"
+              ],
+              "properties": {
+                "tier_key": {
+                  "type": "number"
+                },
+                "price": {
+                  "type": "number",
+                  "description": "TRY"
+                },
+                "stock": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "error": {
+            "type": "string"
+          },
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "true in test mode"
+          }
+        }
+      },
+      "NumberResult": {
+        "type": "object",
+        "required": [
+          "success"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "number_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Order id"
+          },
+          "number": {
+            "type": "string",
+            "description": "Phone number with country code, no plus sign"
+          },
+          "yeni_fiyat": {
+            "type": "number",
+            "description": "Same as new_price; kept for older clients"
+          },
+          "price": {
+            "type": "number",
+            "description": "TRY. On success the price paid; with insufficient_balance the price of the number."
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "Unix time when the order expires (on success)"
+          },
+          "new_price": {
+            "type": "number",
+            "description": "Current price (TRY) with price_changed; buy again with it as max_price to accept it"
+          },
+          "balance": {
+            "type": "number",
+            "description": "Your balance (TRY) with insufficient_balance"
+          },
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "true in test mode"
+          }
+        }
+      },
+      "SmsMessage": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          }
+        }
+      },
+      "MessageResult": {
+        "type": "object",
+        "required": [
+          "code",
+          "id",
+          "status"
+        ],
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "integer",
+            "enum": [
+              -1,
+              0,
+              1
+            ]
+          },
+          "can_repeat": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SmsMessage"
+            }
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "Unix time"
+          },
+          "error": {
+            "type": "string"
+          },
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "true in test mode"
+          }
+        }
+      },
+      "SimpleResult": {
+        "type": "object",
+        "required": [
+          "success"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "true in test mode"
+          }
+        }
+      },
+      "CancelResult": {
+        "type": "object",
+        "required": [
+          "success"
+        ],
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "retry_after": {
+            "type": "integer",
+            "description": "Seconds until the order can be cancelled (cancel_too_early)"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "true in test mode"
+          }
+        }
+      },
+      "Activation": {
+        "type": "object",
+        "description": "One order. More fields may appear.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Order id"
+          },
+          "number": {
+            "type": "string"
+          },
+          "service_id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "description": "Last code"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "-1",
+              "0",
+              "1"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "description": "Purchase time (Unix)"
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "can_repeat": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "buy_price": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "TRY"
+          },
+          "service_name": {
+            "type": "string",
+            "description": "Country"
+          },
+          "category_name": {
+            "type": "string",
+            "description": "Platform"
+          },
+          "is_repeat": {
+            "type": "string",
+            "enum": [
+              "0",
+              "1"
+            ],
+            "description": "1 for a repeated SMS request"
+          },
+          "messages_json": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "JSON array of the received SMS (code, text, date)"
+          },
+          "operator": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Activations": {
+        "type": "object",
+        "required": [
+          "data",
+          "server_time"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Activation"
+            }
+          },
+          "server_time": {
+            "type": "integer"
+          },
+          "success": {
+            "type": "boolean",
+            "const": false,
+            "description": "Present (false) only on errors"
+          },
+          "error": {
+            "type": "string"
+          },
+          "error_code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "sandbox": {
+            "type": "boolean",
+            "description": "true in test mode"
+          }
+        }
+      },
+      "Restricted": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "const": "account_restricted"
+          },
+          "message": {
+            "type": "string"
+          },
+          "error_code": {
+            "type": "string",
+            "const": "account_restricted"
+          }
+        }
+      },
+      "Busy": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "const": false
+          },
+          "error": {
+            "type": "string",
+            "const": "busy"
+          },
+          "error_code": {
+            "type": "string",
+            "const": "temporarily_unavailable"
+          },
+          "title": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
