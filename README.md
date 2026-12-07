@@ -72,11 +72,11 @@ Typed clients with the same methods in every language: list platforms and countr
 |---|---|---|
 | Python 3.8+ | [smsvar-python](https://github.com/smsvar/smsvar-python) | `pip install smsvar` |
 | Node.js 18+ / TypeScript | [smsvar-node](https://github.com/smsvar/smsvar-node) | `npm install smsvar` |
-| PHP 7.4+ | [smsvar-php](https://github.com/smsvar/smsvar-php) | `composer require smsvar/smsvar-php` |
+| PHP 7.4+ | [smsvar-php](https://github.com/smsvar/smsvar-php) | [Composer from GitHub](https://github.com/smsvar/smsvar-php#install) |
 | Go 1.18+ | [smsvar-go](https://github.com/smsvar/smsvar-go) | `go get github.com/smsvar/smsvar-go` |
-| C# / .NET Standard 2.0 | [smsvar-dotnet](https://github.com/smsvar/smsvar-dotnet) | `dotnet add package Smsvar` |
-| Rust 1.85+ | [smsvar-rust](https://github.com/smsvar/smsvar-rust) | `cargo add smsvar` |
-| Java 8+ / Android | [smsvar-java](https://github.com/smsvar/smsvar-java) | Maven `com.smsvar:smsvar-java` |
+| C# / .NET Standard 2.0 | [smsvar-dotnet](https://github.com/smsvar/smsvar-dotnet) | [Project reference](https://github.com/smsvar/smsvar-dotnet#install) |
+| Rust 1.85+ | [smsvar-rust](https://github.com/smsvar/smsvar-rust) | [Cargo from GitHub](https://github.com/smsvar/smsvar-rust#install) |
+| Java 8+ / Android | [smsvar-java](https://github.com/smsvar/smsvar-java) | [JitPack](https://github.com/smsvar/smsvar-java#install) |
 
 Other languages can generate a client from [`openapi.json`](openapi.json).
 
